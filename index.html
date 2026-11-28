@@ -1,0 +1,1975 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#12171d" media="(prefers-color-scheme: dark)">
+  <title>Ölbrennerdüsen-Rechner</title>
+
+  <!-- ==========================================================================
+       Oil burner nozzle calculator (light heating oil) - single file, no dependencies
+       Structure: 1. CSS (style block)   2. HTML (body)   3. JavaScript (script block at the end)
+       The calculation basis and the sources are also shown on the page itself.
+       Page texts: German by default, English via the language switch (data-i18n keys).
+       (c) 2026 M. Thomas, MIT License (see LICENSE)
+       ========================================================================== -->
+
+  <style>
+    /* ===== Design tokens (light) and base ===== */
+    :root {
+      --bg: #f4f6f8;
+      --card: #fff;
+      --text: #1b2530;
+      --muted: #5d6b7a;
+      --line: #d8dee5;
+      --accent: #c2410c;
+      --accent-soft: #fff1e8;
+      --warn: #b45309;
+      --ctl: #7d8996;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12171d;
+        --card: #1b232c;
+        --text: #e8edf2;
+        --muted: #93a1b0;
+        --line: #2e3944;
+        --accent: #fb923c;
+        --accent-soft: #2b2018;
+        --warn: #fbbf24;
+        --ctl: #6b7886;
+        color-scheme: dark;
+      }
+    }
+    * {
+      box-sizing: border-box;
+    }
+    html {
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    main {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 24px max(16px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+    h1 {
+      font-size: 1.5rem;
+      margin: 0 0 4px;
+    }
+    .sub {
+      color: var(--muted);
+      margin: 0 0 20px;
+      font-size: .95rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    h2 {
+      font-size: .8rem;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+      margin: 0 0 12px;
+    }
+    h3 {
+      font-size: .95rem;
+      margin: 16px 0 4px;
+    }
+
+    /* ===== Switches (preheating, LE valve) ===== */
+    .switch {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      min-height: 52px;
+    }
+    .switch + .switch,
+    .switch + .row,
+    .row + .switch {
+      margin-top: 16px;
+    }
+    .row small {
+      display: block;
+      margin-top: 6px;
+    }
+    .switch input {
+      position: absolute;
+      opacity: 0;
+    }
+    .track {
+      width: 56px;
+      height: 32px;
+      background: var(--ctl);
+      border-radius: 16px;
+      position: relative;
+      flex: none;
+      transition: .2s;
+    }
+    .track::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #fff;
+      transition: .2s;
+      box-shadow: 0 1px 3px #0004;
+    }
+    .switch input:checked + .track {
+      background: var(--accent);
+    }
+    .switch input:checked + .track::after {
+      left: 27px;
+    }
+    .switch input:focus-visible + .track {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .switch small {
+      display: block;
+      color: var(--muted);
+    }
+
+    /* ===== Select lists ===== */
+    .row {
+      margin-top: 14px;
+    }
+    select {
+      width: 100%;
+      min-height: 48px;
+      font: inherit;
+      font-size: 1rem;
+      padding: 10px 12px;
+      border: 1px solid var(--ctl);
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    select:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    /* ===== Mode selection ("Solve for") ===== */
+    .seg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .seg button {
+      font: inherit;
+      min-height: 48px;
+      padding: 10px 6px;
+      border: 1px solid var(--ctl);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    @media (prefers-color-scheme: dark) {
+      .seg button[aria-pressed="true"] {
+        color: #1b1006;
+      }
+    }
+
+    /* ===== Header row: title with the language switch on the right ===== */
+    .top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 6px;
+    }
+    .top h1 {
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    .lang {
+      display: flex;
+      flex: none;
+      gap: 6px;
+    }
+    .lang button {
+      min-width: 52px;
+      min-height: 44px;
+      padding: 0 12px;
+      font: inherit;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--card);
+      border: 1px solid var(--ctl);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .lang button[aria-pressed="true"] {
+      color: #fff;
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    @media (prefers-color-scheme: dark) {
+      .lang button[aria-pressed="true"] {
+        color: #1b1006;
+      }
+    }
+    @media (max-width: 360px) {
+      .lang button {
+        min-width: 44px;
+        padding: 0 8px;
+      }
+      .top h1 {
+        font-size: 1.15rem;
+      }
+    }
+
+    /* ===== Input fields, plus/minus buttons, calculated value ===== */
+    .field {
+      margin-bottom: 14px;
+    }
+    .field:last-child {
+      margin-bottom: 0;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .inp {
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--ctl);
+      border-radius: 8px;
+      background: var(--bg);
+      overflow: hidden;
+    }
+    .inp input {
+      flex: 1;
+      min-width: 0;
+      min-height: 48px;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      font-size: 1.15rem;
+      padding: 10px 12px;
+    }
+    .actual {
+      margin: 8px 0 0;
+      padding: 8px 10px;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 6px;
+      font-size: .92rem;
+    }
+    .steps {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .steps button {
+      min-height: 48px;
+      font: inherit;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--card);
+      border: 1px solid var(--ctl);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .steps button:active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+    .inp input:focus {
+      outline: none;
+    }
+    .inp:focus-within {
+      border-color: var(--accent);
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .inp span {
+      padding: 0 12px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .field.result .inp {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+    .field.result input {
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    /* ===== Details: tiles and tolerance band ===== */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .stat {
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .lbl {
+      display: block;
+      color: var(--muted);
+      font-size: .85rem;
+      margin-bottom: 2px;
+    }
+    .val {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .val b {
+      font-size: 1.25rem;
+    }
+    .val i {
+      font-style: normal;
+      color: var(--muted);
+      font-size: .95rem;
+    }
+    .band {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+    }
+    .msg {
+      color: var(--warn);
+      font-size: .9rem;
+      margin: 10px 0 0;
+      min-height: 1.2em;
+    }
+
+    /* ===== Tables ===== */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .95rem;
+    }
+    td,
+    th {
+      padding: 6px 4px;
+      text-align: left;
+      border-bottom: 1px solid var(--line);
+    }
+    th {
+      color: var(--muted);
+      font-weight: 500;
+      font-size: .85rem;
+    }
+    tr.cur td {
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    /* ===== Basics text and formulas ===== */
+    .notes {
+      color: var(--muted);
+      font-size: .88rem;
+      overflow-wrap: anywhere;
+    }
+    .notes p {
+      margin: .4em 0;
+    }
+    .notes ul {
+      margin: .4em 0;
+      padding-left: 1.2em;
+    }
+    .formula {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: .85rem;
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin: 6px 0;
+      overflow-x: auto;
+      white-space: pre;
+      color: var(--text);
+    }
+    .tbl-wrap {
+      overflow-x: auto;
+    }
+    .bud td:first-child,
+    .bud td:last-child {
+      white-space: nowrap;
+    }
+
+    /* ===== Efficiency fields (boiler output) ===== */
+    .eta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: .85rem;
+      color: var(--muted);
+    }
+    .eta label {
+      display: inline;
+      font-weight: 400;
+      margin: 0;
+    }
+    .eta input {
+      width: 5em;
+      min-height: 44px;
+      font: inherit;
+      font-size: 1rem;
+      padding: 6px 8px;
+      border: 1px solid var(--ctl);
+      border-radius: 6px;
+      background: var(--card);
+      color: var(--text);
+      text-align: right;
+    }
+    .eta input:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    #nearCard h3,
+    .card > h3:first-of-type {
+      margin-top: 16px;
+    }
+
+    /* ===== Sticky result bar (mobile) ===== */
+    #sticky {
+      display: none;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 5;
+      background: var(--card);
+      border-top: 2px solid var(--accent);
+      padding: 8px max(16px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 -2px 10px #0003;
+    }
+    #sticky .lbl {
+      margin: 0;
+    }
+    #sticky b {
+      font-size: 1.3rem;
+      color: var(--accent);
+    }
+    #sticky small {
+      color: var(--muted);
+      font-size: .85rem;
+    }
+
+    /* ===== Responsive adjustments ===== */
+    @media (max-width:640px) {
+      #sticky.on {
+        display: flex;
+      }
+      body.typing #sticky {
+        display: none;
+      }
+      main {
+        padding-bottom: calc(88px + env(safe-area-inset-bottom));
+      }
+    }
+    @media (max-width:480px) {
+      main {
+        padding-top: 16px;
+      }
+      h1 {
+        font-size: 1.3rem;
+      }
+      .card {
+        padding: 14px;
+      }
+      td,
+      th {
+        padding: 8px 4px;
+      }
+      .tbl-wrap table {
+        min-width: 420px;
+      }
+    }
+    @media (max-width:360px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .track,
+      .track::after {
+        transition: none;
+      }
+    }
+
+    /* ===== Disclaimer and footer ===== */
+    .disclaimer {
+      border: 1px solid var(--warn);
+      border-left-width: 6px;
+      border-radius: 8px;
+      background: var(--card);
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      font-weight: 500;
+    }
+    .disclaimer strong {
+      color: var(--warn);
+    }
+    footer {
+      color: var(--muted);
+      font-size: .85rem;
+      text-align: center;
+    }
+    footer p {
+      margin: .3em 0;
+    }
+    footer a {
+      color: inherit;
+      display: inline-block;
+      padding: 13px 6px;
+    }
+    footer details {
+      text-align: left;
+      margin-top: 8px;
+    }
+    footer summary {
+      cursor: pointer;
+      text-align: center;
+      padding: 13px 0;
+    }
+  </style>
+</head>
+<body>
+  <main>
+
+    <!-- Header row: title with the language switch on the right -->
+    <header class="top">
+      <h1 data-i18n="h1">Ölbrennerdüsen-Rechner</h1>
+      <div class="lang" role="group" aria-label="Sprache / Language">
+        <button type="button" data-lang="de" lang="de" aria-label="Deutsch" aria-pressed="true">DE</button>
+        <button type="button" data-lang="en" lang="en" aria-label="English" aria-pressed="false">EN</button>
+      </div>
+    </header>
+
+    <p class="sub" data-i18n="sub">Heizöl EL · Nenngröße, Öldruck und Leistung – zwei Werte eingeben, der dritte wird berechnet.</p>
+
+    <div class="card">
+      <h2 id="segLabel" data-i18n="seg.title">Gesucht</h2>
+      <div class="seg" id="seg" role="group" aria-labelledby="segLabel">
+        <button type="button" data-t="size" aria-pressed="false" data-i18n="seg.size">Nenngröße</button>
+        <button type="button" data-t="pressure" aria-pressed="false" data-i18n="seg.pressure">Öldruck</button>
+        <button type="button" data-t="power" aria-pressed="true" data-i18n="seg.power">Leistung</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="oil.title">Öl und Düse</h2>
+      <label class="switch">
+        <span>
+          <span data-i18n="pre.label">Ölvorwärmung</span>
+          <small id="preInfo">Aus: ohne Vorwärmung (20 °C)</small>
+        </span>
+        <input type="checkbox" id="preheat">
+        <span class="track"></span>
+      </label>
+      <div class="row">
+        <label for="temp" data-i18n="temp.label">Öltemperatur</label>
+        <select id="temp"></select>
+        <small id="oilInfo" class="notes"></small>
+      </div>
+      <label class="switch">
+        <span>
+          <span data-i18n="le.label">Danfoss Düse mit integriertem LE-Ventil</span>
+          <small id="leInfo">Aus: keine LE-Düse/LE-Ventil extern (Toleranz ±4 %)</small>
+        </span>
+        <input type="checkbox" id="le">
+        <span class="track"></span>
+      </label>
+    </div>
+
+    <div class="card">
+      <div class="field" data-f="size">
+        <label for="sizeSel" id="sizeLbl" data-i18n="size.label">Nenngröße (Düsendurchsatz bei 7 bar)</label>
+        <select id="sizeSel"></select>
+        <div class="inp" id="sizeInp" hidden>
+          <input id="size" inputmode="decimal" autocomplete="off" readonly aria-labelledby="sizeLbl">
+          <span>gph (US gal/h)</span>
+        </div>
+      </div>
+      <div class="field" data-f="pressure">
+        <label for="pressure" data-i18n="pressure.label">Öldruck (Pumpendruck)</label>
+        <div class="inp">
+          <input id="pressure" inputmode="decimal" enterkeyhint="done" autocomplete="off"
+                 autocorrect="off" spellcheck="false" value="10">
+          <span>bar</span>
+        </div>
+        <div class="steps" role="group" aria-label="Öldruck ändern" data-i18n-aria="steps.p.group">
+          <button type="button" data-t="pressure" data-d="-0.5" aria-label="Öldruck um 0,5 bar verringern">− 0,5</button>
+          <button type="button" data-t="pressure" data-d="-0.1" aria-label="Öldruck um 0,1 bar verringern">− 0,1</button>
+          <button type="button" data-t="pressure" data-d="0.1" aria-label="Öldruck um 0,1 bar erhöhen">+ 0,1</button>
+          <button type="button" data-t="pressure" data-d="0.5" aria-label="Öldruck um 0,5 bar erhöhen">+ 0,5</button>
+        </div>
+      </div>
+      <div class="field" data-f="power">
+        <label for="power" data-i18n="power.label">Leistung (Feuerungswärmeleistung)</label>
+        <div class="inp">
+          <input id="power" inputmode="decimal" enterkeyhint="done" autocomplete="off"
+                 autocorrect="off" spellcheck="false" value="">
+          <span>kW</span>
+        </div>
+        <div class="steps" role="group" aria-label="Leistung ändern" data-i18n-aria="steps.w.group">
+          <button type="button" data-t="power" data-d="-0.5" aria-label="Leistung um 0,5 kW verringern">− 0,5 kW</button>
+          <button type="button" data-t="power" data-d="0.5" aria-label="Leistung um 0,5 kW erhöhen">+ 0,5 kW</button>
+        </div>
+        <p class="actual" id="actualRow" hidden></p>
+      </div>
+      <p class="msg" id="msg" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="card" aria-live="polite">
+      <h2 data-i18n="det.title">Details</h2>
+      <div class="grid">
+        <div class="stat">
+          <span class="lbl" data-i18n="det.mass">Massenstrom</span>
+          <div class="val"><b id="rKg">–</b><i>kg/h</i></div>
+        </div>
+        <div class="stat">
+          <span class="lbl" data-i18n="det.vol">Volumenstrom (bei Öltemperatur)</span>
+          <div class="val"><b id="rL">–</b><i>l/h</i></div>
+        </div>
+        <div class="stat">
+          <span class="lbl" data-i18n="det.pnoz">Druck an der Düse</span>
+          <div class="val"><b id="rPd">–</b><i>bar</i></div>
+        </div>
+        <div class="stat">
+          <span class="lbl" data-i18n="det.tol">Düsentoleranz</span>
+          <div class="val"><b id="rTol">–</b></div>
+        </div>
+      </div>
+      <div class="band">
+        <span class="lbl" data-i18n="det.band">Feuerungswärmeleistung mit Düsentoleranz</span>
+        <div class="val"><b id="rBand">–</b><i>kW</i></div>
+      </div>
+      <h3 data-i18n="boiler.title">Kesselleistung (Wärmeleistung)</h3>
+      <div class="grid">
+        <div class="stat">
+          <span class="lbl" data-i18n="boiler.no">Ohne Brennwertnutzung</span>
+          <div class="val"><b id="rBoiler">–</b><i>kW</i></div>
+          <div class="eta">
+            <label for="etaNo" data-i18n="eta.label">Wirkungsgrad</label>
+            <input id="etaNo" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="92">
+            <span>%</span>
+          </div>
+        </div>
+        <div class="stat">
+          <span class="lbl" data-i18n="boiler.cond">Mit Brennwertnutzung</span>
+          <div class="val"><b id="rBoilerCond">–</b><i>kW</i></div>
+          <div class="eta">
+            <label for="etaCond" data-i18n="eta.label">Wirkungsgrad</label>
+            <input id="etaCond" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="98">
+            <span>%</span>
+          </div>
+        </div>
+      </div>
+      <p class="notes" data-i18n="boiler.note">
+        Wirkungsgrade bezogen auf den Heizwert H<sub>i</sub>, Richtwerte und frei änderbar. Gemeint
+        ist der Kesselwirkungsgrad im Betriebspunkt, nicht der Normnutzungsgrad (Jahreswert). Das
+        Toleranzband berücksichtigt nur die Düsentoleranz, nicht die Unsicherheit der Öldaten.
+      </p>
+    </div>
+
+    <div class="card" id="nearCard" hidden>
+      <h2 data-i18n="near.title">Lieferbare Normgrößen</h2>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="near.h1">Nenngröße</th>
+              <th data-i18n="near.h2">Leistung bei diesem Druck</th>
+              <th data-i18n="near.h3">Abweichung</th>
+              <th data-i18n="near.h4">Pumpendruck für Zielleistung</th>
+            </tr>
+          </thead>
+          <tbody id="near"></tbody>
+        </table>
+      </div>
+      <p class="notes" id="nearNote"></p>
+    </div>
+
+    <!-- Note: the content of the .formula blocks is whitespace-sensitive (white-space: pre)
+         and is intentionally placed at the start of the line. Do not indent or wrap it. -->
+    <div class="card notes">
+      <h2 data-i18n="g.title">Berechnungsgrundlagen und Formeln</h2>
+
+      <h3 data-i18n="g1.title">1. Rechenmodell</h3>
+      <p data-i18n="g1.p">
+        Die Düse ist eine Drallzerstäuberdüse. Ihr Durchsatz wächst mit der Wurzel des Düsendrucks
+        (Druckgesetz). Die Nenngröße G in gph (US gal/h) gibt den Volumenstrom im Bezugspunkt an: 7
+        bar, 3,4 mm²/s, Dichte ρ<sub>ref</sub> = 0,82 kg/l. Weicht das Öl vom Bezugspunkt ab, ändern
+        Dichte und Viskosität den Durchsatz.
+      </p>
+      <div class="formula" data-i18n="g1.f">Volumenstrom  V̇ = G · 3,785 · √(p_Düse / 7) · √(ρ_ref / ρ_T) · f_ν
+Massenstrom   ṁ = ρ_T · V̇ = G · 3,785 · √(ρ_ref · ρ_T) · f_ν · √(p_Düse / 7)</div>
+
+      <h3 data-i18n="g2.title">2. Formeln</h3>
+      <p data-i18n="g2.a"><b>Düsendruck und Öleinfluss</b></p>
+      <div class="formula" data-i18n="g2.fa">p_Düse = p_Pumpe − Δp_LE        Δp_LE = 1,6 bar mit Danfoss LE-Düse, sonst 0
+f_ρ    = √(ρ_ref · ρ_T)          ρ_T aus der Öltabelle, ρ_ref = 0,82 kg/l
+f_ν    = 1 + 0,02 · (ν_T − 3,4)   ν_T aus der Öltabelle, in mm²/s</div>
+      <p data-i18n="g2.b"><b>Durchsatz und Feuerungswärmeleistung</b></p>
+      <div class="formula" data-i18n="g2.fb">ṁ = G · 3,785 · f_ρ · f_ν · √(p_Düse / 7)      [kg/h]
+V̇ = ṁ / ρ_T                                    [l/h]
+P = ṁ · H_i                                    [kW]
+k = 3,785 · f_ρ · f_ν · H_i                    [kW je gph bei 7 bar]
+P = k · G · √(p_Düse / 7)</div>
+      <p data-i18n="g2.c"><b>Umkehrung (je nach Auswahl „Gesucht“)</b></p>
+      <div class="formula" data-i18n="g2.fc">Leistung:    P       = k · G · √((p_Pumpe − Δp_LE) / 7)
+Nenngröße:   G_rechn = P / (k · √((p_Pumpe − Δp_LE) / 7))      (stufenlos, nicht lieferbar)
+Öldruck:     p_Pumpe = 7 · (P / (k · G))² + Δp_LE</div>
+      <p data-i18n="g2.p">
+        Die rechnerische Nenngröße gibt es nicht als Düse. Die Seite wählt daher aus den lieferbaren
+        Größen diejenige, deren Leistung bei diesem Druck am nächsten an der Zielleistung liegt.
+        Alle Details, die Toleranz und die Kesselleistung gelten für diese Düse. Die Tabelle
+        „Lieferbare Normgrößen“ zeigt die kleinere und die größere Nachbargröße und den
+        Pumpendruck, mit dem sie genau die Zielleistung erreicht:
+      </p>
+      <div class="formula" data-i18n="g2.fd">P_Düse   = k · G_norm · √(p_Düse / 7)
+Abw.     = P_Düse / P_Ziel − 1
+p_Pumpe  = 7 · (P_Ziel / (k · G_norm))² + Δp_LE</div>
+      <p data-i18n="g2.d"><b>Toleranz</b></p>
+      <div class="formula" data-i18n="g2.fe">P_min = P · (1 − Tol)       P_max = P · (1 + Tol)
+Tol = 4 % ohne LE-Düse (auch bei externem LE-Ventil), 6 % mit Danfoss LE-Düse</div>
+      <p data-i18n="g2.pt">Die Toleranz gilt für den Durchsatz der Düse und wird unverändert auf die Feuerungswärmeleistung übertragen.</p>
+      <p data-i18n="g2.e"><b>Kesselleistung</b></p>
+      <div class="formula" data-i18n="g2.ff">Q_Kessel = P · η        (η bezogen auf H_i)
+ohne Brennwertnutzung: η = 92 %      mit Brennwertnutzung: η = 98 %   (änderbar)</div>
+
+      <h3 data-i18n="g3.title">3. Konstanten und Bezugspunkte</h3>
+      <ul>
+        <li data-i18n="g3.l1">
+          G: Nenngröße in US gal/h, 1 US gal = 3,785 l. Lieferbare Nenngrößen: 35 Größen von 0,25 bis
+          10,00 gph (Fluidics-Tabelle). Mit Danfoss LE-Düse sind es 17 Größen von 0,40 bis 2,00 gph
+          (Danfoss-Datenblatt „Oil Nozzles LE“).
+        </li>
+        <li data-i18n="g3.l2">
+          Bezugspunkt der Nenngröße: 7 bar, 3,4 mm²/s, ρ<sub>ref</sub> = 0,82 kg/l (Danfoss). Die
+          tetec-Tabelle bezieht die Nenngröße auf 6,9 bar (100 psi) und rechnet den Massenstrom ohne
+          Dichtekorrektur des Volumenstroms (ṁ = G · 3,785 · ρ<sub>T</sub> · f<sub>ν</sub> ·
+          √(p/6,9)). Gegenüber dieser Tabelle liegt die Seite zwischen −2,3 % und +0,9 % (Prüfung
+          über alle 5.145 Tabellenwerte), bei 20 °C etwa 2 % niedriger, bei 60 °C nahezu gleich. Der
+          geringe Unterschied bei 60 °C entsteht durch zwei sich aufhebende Effekte und ist keine
+          zusätzliche Bestätigung des Modells.
+        </li>
+        <li data-i18n="g3.l3">
+          Heizwert H<sub>i</sub> = 42.700 kJ/kg = 11,861 kWh/kg (Heizöl EL, Angabe der tetec-Tabelle).
+          Als Faustwert nennt Danfoss etwa 10 kWh je Liter bei 0,84 kg/l.
+        </li>
+        <li data-i18n="g3.l4">
+          Viskositätseinfluss: 2 % je mm²/s Abweichung von 3,4 mm²/s. Höhere Viskosität ergibt bei
+          dieser Berechnung einen etwas höheren Durchsatz (die tetec-Tabelle zeigt dieses
+          Vorzeichen), niedrigere einen niedrigeren. Der Wert stammt nur aus der tetec-Tabelle
+          (Fluidics) und wird hier für alle Düsen angenommen, bei anderen Herstellern kann er
+          abweichen. 1 mm²/s entspricht 1 cSt.
+        </li>
+        <li data-i18n="g3.l5">Toleranz: ±4 % (EN-Norm, Danfoss), ±6 % bei LE-Düsen (Danfoss-Datenblatt)</li>
+      </ul>
+
+      <h3 data-i18n="g4.title">4. LE-Ventil</h3>
+      <p data-i18n="g4.p1">
+        Das LE-System (Low Emission) verhindert Tropfenbildung vor dem Start und nach dem
+        Abschalten. Das hydraulisch gesteuerte Ventil öffnet durch den Öldruck. Es gibt zwei
+        Ausführungen:
+      </p>
+      <ul>
+        <li data-i18n="g4.l1">
+          <b>Danfoss LE-Düse (Schalter „Ein“):</b> Das Ventil sitzt in der Düse. Der Pumpendruck muss
+          um 1,6 bar höher eingestellt werden als der gewünschte Zerstäubungsdruck, weil das Ventil
+          1,6 bar Druck verbraucht. Daher gilt p<sub>Düse</sub> = p<sub>Pumpe</sub> − 1,6 bar. Die
+          Toleranz beträgt ±6 %. LE-Düsen gibt es laut Danfoss nur von 0,40 bis 2,00 gph.
+        </li>
+        <li data-i18n="g4.l2">
+          <b>Keine LE-Düse oder LE-Ventil extern (Schalter „Aus“):</b> Sitzt das LE-Ventil im
+          Vorwärmer (z. B. FPHB-LE) und wird eine normale Düse verwendet, ist keine Druckkorrektur
+          nötig, weil das Ventil keinen Druckabfall hat. Es gilt die Toleranz der normalen Düse
+          (±4 %).
+        </li>
+      </ul>
+      <p data-i18n="g4.p2">
+        Das LE-Ventil in der Düse öffnet bei einem Öldruck von 5 ±1 bar. Unter diesem Druck arbeitet
+        die Düse nicht. Die Seite warnt daher bei LE-Düsen unter 6 bar Pumpendruck und verlangt
+        rechnerisch mindestens 1,6 bar. Eine Pumpe mit LE-Funktion leitet im Betrieb Öl über eine
+        Blende zur Saugseite (etwa 14 l/h bei 10 bar). Das mindert die Pumpenförderleistung, nicht
+        den Düsendurchsatz, und ist hier nicht berücksichtigt.
+      </p>
+
+      <h3 data-i18n="g5.title">5. Öldaten je Temperatur</h3>
+      <p data-i18n="g5.p">
+        Werte nach tetec-Tabelle (Heizöl EL). 20 °C gilt als „ohne Vorwärmung“, 60 °C als „mit
+        Vorwärmung“. Wärmeres Öl hat geringere Dichte und Viskosität, der Massenstrom und damit die
+        Leistung sinken.
+      </p>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="oil.h1">Temperatur</th>
+              <th data-i18n="oil.h2">Dichte ρ (kg/l)</th>
+              <th data-i18n="oil.h3">Viskosität ν (mm²/s)</th>
+              <th>f_ρ</th>
+              <th>f_ν</th>
+            </tr>
+          </thead>
+          <tbody id="oilTable"></tbody>
+        </table>
+      </div>
+
+      <h3 data-i18n="g6.title">6. Brennwertnutzung</h3>
+      <p data-i18n="g6.p">
+        Der Brennwert H<sub>s</sub> von Heizöl EL liegt etwa 6 % über dem Heizwert H<sub>i</sub>
+        (typischer Richtwert 45,4 gegenüber 42,7 MJ/kg, in den verwendeten Quellen nicht enthalten),
+        weil die Verdampfungswärme des Wasserdampfs im Abgas dazukommt. Ein Brennwertkessel
+        kondensiert Wasserdampf und nutzt diese Wärme zum Teil. Bezogen auf H<sub>i</sub> kann der
+        Wirkungsgrad deshalb nahe 100 % und theoretisch bis etwa 106 % erreichen. Die Richtwerte
+        92 % und 98 % sind Annahmen. Sie hängen vom Kessel, von der Rücklauftemperatur und vom
+        Betrieb ab.
+      </p>
+
+      <h3 data-i18n="g7.title">7. Gültigkeitsbereich</h3>
+      <ul>
+        <li data-i18n="g7.l1">
+          Pumpendruck 6 bis 26 bar und Nenngröße 0,25 bis 10,00 gph (Bereich der Fluidics-Tabelle).
+          Außerhalb zeigt die Seite einen Hinweis und rechnet weiter.
+        </li>
+        <li data-i18n="g7.l2">
+          Laut Weishaupt-Service muss der Pumpendruck mindestens 9 bar betragen. Darunter zeigt die
+          Seite einen Hinweis.
+        </li>
+        <li data-i18n="g7.l3">
+          Bei Buderus Blaubrennern BE/BE-A liegt der Mindestöldruck je nach Düse zwischen 11,5 und
+          17,0 bar (siehe Abschnitt 9). Unter 11,5 bar zeigt die Seite einen Hinweis.
+        </li>
+        <li data-i18n="g7.l4">
+          Öltemperatur 20 bis 80 °C, nur die Tabellenstufen. Zwischenwerte werden nicht
+          interpoliert.
+        </li>
+        <li data-i18n="g7.l5">
+          Heizöl EL. Andere Öle und Biokomponenten haben andere Dichte, Viskosität und Heizwert.
+        </li>
+        <li data-i18n="g7.l6">Die Anzeige ist gerundet, intern wird ungerundet gerechnet.</li>
+      </ul>
+
+      <h3 data-i18n="g8.title">8. Abgleich mit Hersteller- und Tabellenangaben</h3>
+      <p data-i18n="g8.p1">Berechnete Feuerungswärmeleistung im Vergleich zur tetec-Tabelle (Fluidics, ohne LE-Düse):</p>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="v1.h1">Düse</th>
+              <th data-i18n="v1.h2">Druck</th>
+              <th data-i18n="v1.h3">Öl</th>
+              <th data-i18n="v1.h4">Seite</th>
+              <th data-i18n="v1.h5">Tabelle</th>
+              <th data-i18n="v1.h6">Abw.</th>
+            </tr>
+          </thead>
+          <tbody id="valTetec"></tbody>
+        </table>
+      </div>
+      <p data-i18n="g8.p2">
+        Berechneter Massenstrom im Vergleich zu den kg/h-Angaben im Danfoss-Datenblatt „Oil Nozzles
+        LE“ („Specified capacity“, 10 bar an der Düse, 3,4 mm²/s, 840 kg/m³):
+      </p>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="v2.h1">Düse</th>
+              <th data-i18n="v2.h2">Seite</th>
+              <th>Danfoss</th>
+              <th data-i18n="v2.h4">Abw.</th>
+            </tr>
+          </thead>
+          <tbody id="valDanfoss"></tbody>
+        </table>
+      </div>
+      <p id="valNote"></p>
+
+      <h3 data-i18n="g9.title">9. Buderus Blaubrenner Logatop BE-A: Düsenbestückung und Öldruck</h3>
+      <p data-i18n="g9.p1">
+        Tab. 5 der Buderus-Anleitung („Einstellwerte und Düsenbestückung für Deutschland“):
+        Brennertyp, empfohlener Düsentyp und zulässiger Öldruckbereich.
+      </p>
+      <div class="tbl-wrap">
+        <table class="bud">
+          <thead>
+            <tr>
+              <th data-i18n="bud.h1">Brennertyp</th>
+              <th data-i18n="bud.h2">Düsentyp</th>
+              <th data-i18n="bud.h3">Öldruck</th>
+            </tr>
+          </thead>
+          <tbody id="budTable"></tbody>
+        </table>
+      </div>
+      <p data-i18n="g9.p2">
+        Buderus empfiehlt, ausschließlich die angegebenen Düsentypen zu verwenden. Die Angaben gelten
+        für Deutschland, 20 °C Ansauglufttemperatur und 0–500 m Aufstellhöhe. Die Anleitung betrifft
+        den Blaubrenner Logatop BE-A. Der kleinste Mindestöldruck beträgt 11,5 bar (0,40 gph), daher
+        die Warnung unter 11,5 bar.
+      </p>
+
+      <h3 data-i18n="g10.title">10. Quellen und Genauigkeit</h3>
+      <ul>
+        <li data-i18n="s.danfossTips">
+          Danfoss „Practical tips Oil nozzles“
+          (<a href="https://assets.danfoss.com/documents/latest/100692/AG045286451973en-010101.pdf" target="_blank" rel="noopener">assets.danfoss.com/documents/latest/100692/AG045286451973en-010101.pdf</a>):
+          Bezugspunkte (7 bar / 3,4 mm²/s / 820 kg/m³ für gph, 10 bar / 840 kg/m³ für kg/h),
+          Toleranz ±4 %, Faustwert 10 kW je Liter
+        </li>
+        <li data-i18n="s.weinmann">
+          Weinmann &amp; Schanz, Ratgeber „Danfoss LE System“
+          (<a href="https://www.weinmann-schanz.de/de/de/service/ratgeber/feuerung/danfoss-le-system.html" target="_blank" rel="noopener">weinmann-schanz.de/…/danfoss-le-system.html</a>):
+          Funktionsweise, 1,6 bar Druckabfall, Öffnungsdruck 5 ±1 bar, LE-Ventil im Vorwärmer ohne
+          Druckabfall
+        </li>
+        <li data-i18n="s.danfossLE">
+          Danfoss Datenblatt „Oil Nozzles LE“
+          (<a href="https://assets.danfoss.com/documents/latest/516919/AI000086447469en-010201.pdf" target="_blank" rel="noopener">assets.danfoss.com/documents/latest/516919/AI000086447469en-010201.pdf</a>):
+          +1,6 bar Pumpendruck, Toleranz ±6 %, Größenbereich 0,40–2,00 gph, kg/h-Nennwerte
+        </li>
+        <li data-i18n="s.buderus">
+          Buderus, Inbetriebnahme- und Wartungsanweisung Blaubrenner Logatop BE-A, Ausgabe 10/2001,
+          Tab. 5, Seite 12
+          (<a href="https://buderus-de-de.boschhc-documents.com/download/pdf/file/63014340.pdf" target="_blank" rel="noopener">buderus-de-de.boschhc-documents.com/download/pdf/file/63014340.pdf</a>):
+          Düsenbestückung und Öldruckbereiche
+        </li>
+        <li data-i18n="s.weishaupt">
+          Weishaupt-Service: Pumpendruck mindestens 9 bar (Auskunft des Weishaupt-Service, Dokument
+          oder Link nicht angegeben)
+        </li>
+        <li data-i18n="s.tetec">
+          tetec thermo-technik, „Tabelle der Düsenleistung für Fluidics Ölbrennerdüsen“ (FIDTab,
+          2008,
+          <a href="https://www.bosy-online.de/Veritherm/FIDTab_d.pdf" target="_blank" rel="noopener">bosy-online.de/Veritherm/FIDTab_d.pdf</a>):
+          Dichte und Viskosität je Temperatur, Viskositätseinfluss, Heizwert, Nenngrößen,
+          Druckbereich
+        </li>
+      </ul>
+      <p data-i18n="g10.p">
+        Die Ergebnisse sind Richtwerte. Die Kennwerte verschiedener Hersteller weichen um einige
+        Prozent voneinander ab. Maßgeblich bleiben das Datenblatt der verwendeten Düse und die
+        Messung an der Anlage.
+      </p>
+    </div>
+
+    <div class="disclaimer" role="note">
+      <strong data-i18n="disc.warn">Warnung:</strong>
+      <span data-i18n="disc.text">Alle Angaben ohne Gewähr.</span>
+    </div>
+
+    <footer>
+      <p>© 2026 M. Thomas · <a href="https://opensource.org/license/mit" target="_blank" rel="noopener" data-i18n="foot.license">MIT-Lizenz</a></p>
+      <p data-i18n="foot.claude">Diese Seite wurde mit Claude Code erstellt.</p>
+      <details>
+        <summary data-i18n="foot.summary">Lizenztext</summary>
+        <p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
+        <p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+        <p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+      </details>
+    </footer>
+  </main>
+
+  <div id="sticky" aria-hidden="true">
+    <span>
+      <span class="lbl" id="stLbl"></span>
+      <small id="stBand"></small>
+    </span>
+    <span><b id="stVal"></b> <small id="stUnit"></small></span>
+  </div>
+
+  <script>
+    (() => {
+
+      /* ==========================================================================
+       * 1. Constants and data
+       * ========================================================================== */
+
+      const RHO_REF = 0.82;    // reference density of the nominal size, kg/l (Danfoss)
+      const NU_REF = 3.4;      // reference viscosity, mm²/s
+      const VISC_C = 0.02;     // viscosity influence: 2 % per mm²/s (tetec table)
+      const HU = 11.861;       // net calorific value of light heating oil, kWh/kg (42,700 kJ/kg)
+      const GAL = 3.785;       // litres per US gallon
+      const P0 = 7;            // reference pressure of the nominal size, bar
+      const DP_LE = 1.6;       // pressure drop of the LE valve in the nozzle, bar
+
+      // Nozzle tolerance (fraction)
+      const TOL = { plain: 0.04, le: 0.06 };
+
+      // Temperature °C : [density kg/l, kinematic viscosity mm²/s]
+      const OIL = {
+        20: [0.84, 5.00],
+        30: [0.83, 3.75],
+        40: [0.83, 3.00],
+        50: [0.82, 2.50],
+        60: [0.81, 2.10],
+        70: [0.81, 1.80],
+        80: [0.80, 1.60]
+      };
+
+      // Nominal sizes from the Fluidics table (tetec FIDTab), gph at 7 bar
+      const STD = [
+        0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.75, 0.85, 1.00,
+        1.10, 1.25, 1.35, 1.50, 1.65, 1.75, 2.00, 2.25, 2.50, 2.75, 3.00, 3.50,
+        4.00, 4.50, 5.00, 5.50, 6.00, 6.50, 7.00, 7.50, 8.00, 9.00, 10.00
+      ];
+
+      // Nominal sizes of the Danfoss LE nozzles (data sheet "Oil Nozzles LE"), gph
+      const LE_SIZES = [
+        0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.75, 0.85, 1.00,
+        1.10, 1.20, 1.25, 1.35, 1.50, 1.65, 1.75, 2.00
+      ];
+
+      // Buderus Logatop BE-A, Table 5 (Germany):
+      // [burner type, nozzle maker, nominal size gph, spray angle/pattern, factory-fitted, min bar, max bar]
+      const BUDERUS = [
+        ['BE-A 1.1 – 17', 'Fluidics', 0.40, '80° HF', false, 11.5, 20.0],
+        ['BE-A 1.1 – 21', 'Fluidics', 0.45, '80° HF', false, 13.0, 20.0],
+        ['BE-A 1.1 – 28', 'Fluidics', 0.55, '60° HF', false, 15.0, 20.0],
+        ['BE-A 2.1 – 34', 'Fluidics', 0.65, '80° HF', true,  15.0, 20.0],
+        ['BE-A 2.1 – 34', 'Fluidics', 0.75, '80° HF', false, 15.0, 20.0],
+        ['BE-A 2.1 – 45', 'Steinen',  0.85, '60° H',  false, 17.0, 25.0],
+        ['BE-A 2.1 – 55', 'Fluidics', 0.85, '80° HF', true,  17.0, 25.0],
+        ['BE-A 2.1 – 55', 'Fluidics', 1.00, '80° HF', false, 15.0, 25.0],
+        ['BE-A 2.1 – 68', 'Monarch',  1.35, '80° NS', false, 15.0, 25.0]
+      ];
+
+      const sizeList = le => le ? LE_SIZES : STD;
+      const nearest = (list, v) => list.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a);
+
+
+      /* ==========================================================================
+       * 2. Translations
+       *    - German static texts stay in the HTML (data-i18n / data-i18n-aria) and
+       *      are captured into STR.de at start-up.
+       *    - STR.en holds the English counterpart of every static key.
+       *    - Both languages hold the strings that are created by this script.
+       *    Placeholders look like {name}; see t().
+       * ========================================================================== */
+
+      const STR = {
+
+        de: {
+          // formatting
+          pctu: ' %',
+
+          // oil temperature and switches
+          'opt.noPre': ' (ohne Vorwärmung)',
+          'opt.pre': ' (mit Vorwärmung)',
+          'pre.off': 'Aus: ohne Vorwärmung (20 °C)',
+          'pre.on60': 'Ein: mit Vorwärmung (60 °C)',
+          'pre.onT': 'Ein: Öltemperatur {T} °C',
+          'oil.info': 'Dichte {rho} kg/l · Viskosität {nu} mm²/s',
+          'le.on': 'Ein: Danfoss LE-Düse (Pumpendruck +1,6 bar, Toleranz ±6 %)',
+          'le.off': 'Aus: keine LE-Düse/LE-Ventil extern (Toleranz ±4 %)',
+
+          // input errors
+          'err.press': 'Bitte einen Pumpendruck größer 0 bar eingeben.',
+          'err.le': 'Mit LE-Düse muss der Pumpendruck größer als {dp} bar sein.',
+          'err.power': 'Bitte eine Leistung größer 0 kW eingeben.',
+          'err.range': 'Das Ergebnis liegt außerhalb des darstellbaren Bereichs.',
+
+          // sticky result bar
+          'st.size': 'Nenngröße',
+          'st.pressure': 'Pumpendruck',
+          'st.power': 'Feuerungswärmeleistung',
+          'st.tol': 'Toleranz {a} – {b} kW',
+
+          // size mode
+          actual: 'Zielleistung {P} kW. Die gewählte Düse {size} gph liefert bei {p} bar {pow} kW ({d}).',
+          'near.kindLE': 'LE-Normgröße',
+          'near.kindStd': 'Normgröße',
+          'near.noSmaller': 'Keine kleinere {kind} lieferbar (kleinste: {v} gph). ',
+          'near.noLarger': 'Keine größere {kind} lieferbar (größte: {v} gph). ',
+          'near.note': '✓ = gewählte Größe (kleinste Abweichung von {P} kW). Rechnerisch wären {raw} gph nötig, diese Größe ist nicht lieferbar.',
+          'near.flagLow': ' (unter 9 bar)',
+          'near.flagHigh': ' (über 26 bar)',
+
+          // warnings and notices
+          'w.weish': 'Laut Weishaupt-Service: Pumpendruck mindestens 9 bar.',
+          'w.buderus': 'Beachte Mindestöldruck bei Buderus BE/BE-A (siehe Tabelle am Seitenende).',
+          'w.range': 'Pumpendruck {p} bar liegt außerhalb des üblichen Bereichs (6–26 bar).',
+          'w.leopen': 'Das LE-Ventil in der Düse öffnet bei einem Öldruck von 5 ±1 bar, darunter arbeitet die Düse nicht.',
+          'w.dev': 'Die gewählte Normgröße weicht um {d}{u} von der Zielleistung ab, es gibt keine passende lieferbare Größe.',
+          'w.etaInvalid': 'Bitte gültige Wirkungsgrade größer 0 eingeben.',
+          'w.etaOrder': 'Hinweis: Der Wirkungsgrad mit Brennwertnutzung ist niedriger als ohne.',
+          'w.etaHigh': 'Hinweis: Ein Wirkungsgrad über 106 % liegt über dem theoretischen Wert (H_s/H_i ≈ 1,06).',
+          flip: 'Druck geändert: Die ermittelte Düse bleibt fest, die Leistung folgt dem Druck. Für eine neue Nenngröße oben „Nenngröße“ wählen.',
+          leAdjust: 'Nenngröße von {a} auf {b} gph angepasst: Diese Größe gibt es nicht als Danfoss LE-Düse.',
+
+          // comparison note
+          'val.note':
+            'Gegenüber den gezeigten tetec-Werten liegt die Seite zwischen {a} und {b} (über alle 5.145 Tabellenwerte zwischen −2,3 % und +0,9 %). ' +
+            'Gegenüber den kg/h-Nennwerten von Danfoss liegt sie zwischen {c} und {d}. ' +
+            'Die kg/h-Angaben von Danfoss sind eigene Nennstufen nach EN 293 und keine feste Umrechnung der gph-Angabe, deshalb ist die Abweichung dort größer. Maßgeblich ist der kg/h-Aufdruck der Düse. ' +
+            'Die Düsentoleranz beträgt ±4 % (mit LE-Düse ±6 %).',
+
+          // step buttons (aria labels)
+          'step.p.dec': 'Öldruck um {v} bar verringern',
+          'step.p.inc': 'Öldruck um {v} bar erhöhen',
+          'step.w.dec': 'Leistung um {v} kW verringern',
+          'step.w.inc': 'Leistung um {v} kW erhöhen',
+
+          // Buderus table
+          'bud.factory': '(werkseitig)'
+        },
+
+        en: {
+          title: 'Oil Burner Nozzle Calculator',
+          pctu: '%',
+
+          // ---- static texts (keys match data-i18n in the HTML) ----
+          h1: 'Oil Burner Nozzle Calculator',
+          sub: 'Light heating oil (EL) · Nominal size, oil pressure and power – enter two values, the third is calculated.',
+          'seg.title': 'Solve for',
+          'seg.size': 'Nominal size',
+          'seg.pressure': 'Oil pressure',
+          'seg.power': 'Power',
+          'oil.title': 'Oil and nozzle',
+          'pre.label': 'Oil preheating',
+          'temp.label': 'Oil temperature',
+          'le.label': 'Danfoss nozzle with integrated LE valve',
+          'size.label': 'Nominal size (nozzle flow rate at 7 bar)',
+          'pressure.label': 'Oil pressure (pump pressure)',
+          'steps.p.group': 'Change oil pressure',
+          'power.label': 'Power (heat input)',
+          'steps.w.group': 'Change power',
+          'det.title': 'Details',
+          'det.mass': 'Mass flow',
+          'det.vol': 'Volume flow (at oil temperature)',
+          'det.pnoz': 'Pressure at the nozzle',
+          'det.tol': 'Nozzle tolerance',
+          'det.band': 'Heat input with nozzle tolerance',
+          'boiler.title': 'Boiler output (heat output)',
+          'boiler.no': 'Without condensing',
+          'boiler.cond': 'With condensing',
+          'eta.label': 'Efficiency',
+          'boiler.note':
+            'Efficiencies are based on the net calorific value H<sub>i</sub>; guide values, freely adjustable. ' +
+            'This means the boiler efficiency at the operating point, not the seasonal efficiency (annual value). ' +
+            'The tolerance band only reflects the nozzle tolerance, not the uncertainty of the oil data.',
+          'near.title': 'Available standard sizes',
+          'near.h1': 'Nominal size',
+          'near.h2': 'Power at this pressure',
+          'near.h3': 'Deviation',
+          'near.h4': 'Pump pressure for target power',
+
+          'g.title': 'Calculation basis and formulas',
+
+          'g1.title': '1. Calculation model',
+          'g1.p':
+            'The nozzle is a pressure-swirl nozzle. Its flow rate increases with the square root of the nozzle pressure (pressure law). ' +
+            'The nominal size G in gph (US gal/h) is the volume flow at the reference point: 7 bar, 3.4 mm²/s, density ρ<sub>ref</sub> = 0.82 kg/l. ' +
+            'If the oil differs from the reference point, density and viscosity change the flow rate.',
+          'g1.f':
+            'Volume flow  V̇ = G · 3.785 · √(p_noz / 7) · √(ρ_ref / ρ_T) · f_ν\n' +
+            'Mass flow    ṁ = ρ_T · V̇ = G · 3.785 · √(ρ_ref · ρ_T) · f_ν · √(p_noz / 7)',
+
+          'g2.title': '2. Formulas',
+          'g2.a': '<b>Nozzle pressure and oil influence</b>',
+          'g2.fa':
+            'p_noz  = p_pump − Δp_LE         Δp_LE = 1.6 bar with Danfoss LE nozzle, otherwise 0\n' +
+            'f_ρ    = √(ρ_ref · ρ_T)          ρ_T from the oil table, ρ_ref = 0.82 kg/l\n' +
+            'f_ν    = 1 + 0.02 · (ν_T − 3.4)   ν_T from the oil table, in mm²/s',
+          'g2.b': '<b>Flow rate and heat input</b>',
+          'g2.fb':
+            'ṁ = G · 3.785 · f_ρ · f_ν · √(p_noz / 7)      [kg/h]\n' +
+            'V̇ = ṁ / ρ_T                                   [l/h]\n' +
+            'P = ṁ · H_i                                   [kW]\n' +
+            'k = 3.785 · f_ρ · f_ν · H_i                   [kW per gph at 7 bar]\n' +
+            'P = k · G · √(p_noz / 7)',
+          'g2.c': '<b>Inversion (depending on the “Solve for” selection)</b>',
+          'g2.fc':
+            'Power:         P       = k · G · √((p_pump − Δp_LE) / 7)\n' +
+            'Nominal size:  G_calc  = P / (k · √((p_pump − Δp_LE) / 7))      (continuous, not available)\n' +
+            'Oil pressure:  p_pump  = 7 · (P / (k · G))² + Δp_LE',
+          'g2.p':
+            'The calculated nominal size does not exist as a nozzle. The page therefore selects, from the available sizes, ' +
+            'the one whose power at this pressure is closest to the target power. All details, the tolerance and the boiler ' +
+            'output apply to this nozzle. The table “Available standard sizes” shows the next smaller and the next larger size ' +
+            'and the pump pressure at which each reaches exactly the target power:',
+          'g2.fd':
+            'P_noz    = k · G_std · √(p_noz / 7)\n' +
+            'Dev.     = P_noz / P_target − 1\n' +
+            'p_pump   = 7 · (P_target / (k · G_std))² + Δp_LE',
+          'g2.d': '<b>Tolerance</b>',
+          'g2.fe':
+            'P_min = P · (1 − Tol)       P_max = P · (1 + Tol)\n' +
+            'Tol = 4% without LE nozzle (also with an external LE valve), 6% with Danfoss LE nozzle',
+          'g2.pt': 'The tolerance applies to the flow rate of the nozzle and is transferred unchanged to the heat input.',
+          'g2.e': '<b>Boiler output</b>',
+          'g2.ff':
+            'Q_boiler = P · η        (η based on H_i)\n' +
+            'without condensing: η = 92%      with condensing: η = 98%   (adjustable)',
+
+          'g3.title': '3. Constants and reference points',
+          'g3.l1':
+            'G: nominal size in US gal/h, 1 US gal = 3.785 l. Available nominal sizes: 35 sizes from 0.25 to 10.00 gph (Fluidics table). ' +
+            'With the Danfoss LE nozzle there are 17 sizes from 0.40 to 2.00 gph (Danfoss data sheet “Oil Nozzles LE”).',
+          'g3.l2':
+            'Reference point of the nominal size: 7 bar, 3.4 mm²/s, ρ<sub>ref</sub> = 0.82 kg/l (Danfoss). ' +
+            'The tetec table relates the nominal size to 6.9 bar (100 psi) and calculates the mass flow without density correction of the ' +
+            'volume flow (ṁ = G · 3.785 · ρ<sub>T</sub> · f<sub>ν</sub> · √(p/6.9)). Compared with this table, this page lies between −2.3% and +0.9% ' +
+            '(checked against all 5,145 table values), about 2% lower at 20 °C and almost equal at 60 °C. The small difference at 60 °C ' +
+            'results from two effects cancelling each other and is not an additional confirmation of the model.',
+          'g3.l3':
+            'Net calorific value H<sub>i</sub> = 42,700 kJ/kg = 11.861 kWh/kg (light heating oil, as given in the tetec table). ' +
+            'As a rule of thumb Danfoss states about 10 kWh per litre at 0.84 kg/l.',
+          'g3.l4':
+            'Viscosity influence: 2% per mm²/s deviation from 3.4 mm²/s. In this calculation a higher viscosity gives a slightly higher flow ' +
+            'rate (the tetec table shows this sign), a lower viscosity a lower one. The value comes only from the tetec table (Fluidics) and is ' +
+            'assumed here for all nozzles; it may differ for other manufacturers. 1 mm²/s equals 1 cSt.',
+          'g3.l5': 'Tolerance: ±4% (EN standard, Danfoss), ±6% for LE nozzles (Danfoss data sheet)',
+
+          'g4.title': '4. LE valve',
+          'g4.p1':
+            'The LE system (Low Emission) prevents drip formation before start-up and after shut-down. The hydraulically controlled valve ' +
+            'is opened by the oil pressure. There are two versions:',
+          'g4.l1':
+            '<b>Danfoss LE nozzle (switch “On”):</b> The valve is built into the nozzle. The pump pressure must be set 1.6 bar higher than the ' +
+            'desired atomising pressure because the valve consumes 1.6 bar. Therefore p<sub>noz</sub> = p<sub>pump</sub> − 1.6 bar. The tolerance ' +
+            'is ±6%. According to Danfoss, LE nozzles only exist from 0.40 to 2.00 gph.',
+          'g4.l2':
+            '<b>No LE nozzle or external LE valve (switch “Off”):</b> If the LE valve is located in the preheater (e.g. FPHB-LE) and a standard ' +
+            'nozzle is used, no pressure correction is needed because the valve has no pressure drop. The tolerance of the standard nozzle ' +
+            'applies (±4%).',
+          'g4.p2':
+            'The LE valve in the nozzle opens at an oil pressure of 5 ±1 bar. Below this pressure the nozzle does not work. The page therefore ' +
+            'warns for LE nozzles below 6 bar pump pressure and mathematically requires at least 1.6 bar. A pump with LE function returns oil ' +
+            'to the suction side through an orifice during operation (about 14 l/h at 10 bar). This reduces the pump delivery rate, not the ' +
+            'nozzle flow rate, and is not taken into account here.',
+
+          'g5.title': '5. Oil data by temperature',
+          'g5.p':
+            'Values from the tetec table (light heating oil). 20 °C counts as “no preheating”, 60 °C as “with preheating”. Warmer oil has lower ' +
+            'density and viscosity, so mass flow and therefore power decrease.',
+          'oil.h1': 'Temperature',
+          'oil.h2': 'Density ρ (kg/l)',
+          'oil.h3': 'Viscosity ν (mm²/s)',
+
+          'g6.title': '6. Condensing operation',
+          'g6.p':
+            'The gross calorific value H<sub>s</sub> of light heating oil is about 6% above the net calorific value H<sub>i</sub> (typical guide ' +
+            'value 45.4 versus 42.7 MJ/kg, not contained in the sources used) because the heat of vaporisation of the water vapour in the flue gas ' +
+            'is added. A condensing boiler condenses water vapour and uses part of this heat. Based on H<sub>i</sub>, the efficiency can therefore ' +
+            'reach close to 100% and theoretically up to about 106%. The guide values 92% and 98% are assumptions. They depend on the boiler, the ' +
+            'return temperature and the operation.',
+
+          'g7.title': '7. Range of validity',
+          'g7.l1':
+            'Pump pressure 6 to 26 bar and nominal size 0.25 to 10.00 gph (range of the Fluidics table). Outside this range the page shows a ' +
+            'notice and continues to calculate.',
+          'g7.l2':
+            'According to Weishaupt service, the pump pressure must be at least 9 bar. Below that the page shows a notice.',
+          'g7.l3':
+            'For Buderus blue-flame burners BE/BE-A the minimum oil pressure is between 11.5 and 17.0 bar depending on the nozzle (see section 9). ' +
+            'Below 11.5 bar the page shows a notice.',
+          'g7.l4': 'Oil temperature 20 to 80 °C, table steps only. Intermediate values are not interpolated.',
+          'g7.l5': 'Light heating oil. Other oils and bio components have different density, viscosity and calorific value.',
+          'g7.l6': 'Displayed values are rounded; calculations use unrounded values internally.',
+
+          'g8.title': '8. Comparison with manufacturer and table data',
+          'g8.p1': 'Calculated heat input compared with the tetec table (Fluidics, without LE nozzle):',
+          'v1.h1': 'Nozzle',
+          'v1.h2': 'Pressure',
+          'v1.h3': 'Oil',
+          'v1.h4': 'This page',
+          'v1.h5': 'Table',
+          'v1.h6': 'Dev.',
+          'g8.p2':
+            'Calculated mass flow compared with the kg/h values in the Danfoss data sheet “Oil Nozzles LE” (“Specified capacity”, 10 bar at the ' +
+            'nozzle, 3.4 mm²/s, 840 kg/m³):',
+          'v2.h1': 'Nozzle',
+          'v2.h2': 'This page',
+          'v2.h4': 'Dev.',
+
+          'g9.title': '9. Buderus blue-flame burner Logatop BE-A: nozzle fitting and oil pressure',
+          'g9.p1':
+            'Table 5 of the Buderus manual (“Einstellwerte und Düsenbestückung für Deutschland”, i.e. setting values and nozzle fitting for ' +
+            'Germany): burner type, recommended nozzle type and permissible oil pressure range.',
+          'bud.h1': 'Burner type',
+          'bud.h2': 'Nozzle type',
+          'bud.h3': 'Oil pressure',
+          'bud.factory': '(factory-fitted)',
+          'g9.p2':
+            'Buderus recommends using only the stated nozzle types. The data apply to Germany, 20 °C intake air temperature and 0–500 m ' +
+            'installation altitude. The manual covers the blue-flame burner Logatop BE-A. The lowest minimum oil pressure is 11.5 bar (0.40 gph), ' +
+            'hence the warning below 11.5 bar.',
+
+          'g10.title': '10. Sources and accuracy',
+          's.danfossTips':
+            'Danfoss “Practical tips Oil nozzles” ' +
+            '(<a href="https://assets.danfoss.com/documents/latest/100692/AG045286451973en-010101.pdf" target="_blank" rel="noopener">assets.danfoss.com/documents/latest/100692/AG045286451973en-010101.pdf</a>): ' +
+            'reference points (7 bar / 3.4 mm²/s / 820 kg/m³ for gph, 10 bar / 840 kg/m³ for kg/h), tolerance ±4%, rule of thumb 10 kW per litre',
+          's.weinmann':
+            'Weinmann &amp; Schanz, guide “Danfoss LE System” ' +
+            '(<a href="https://www.weinmann-schanz.de/de/de/service/ratgeber/feuerung/danfoss-le-system.html" target="_blank" rel="noopener">weinmann-schanz.de/…/danfoss-le-system.html</a>): ' +
+            'how it works, 1.6 bar pressure drop, opening pressure 5 ±1 bar, LE valve in the preheater without pressure drop',
+          's.danfossLE':
+            'Danfoss data sheet “Oil Nozzles LE” ' +
+            '(<a href="https://assets.danfoss.com/documents/latest/516919/AI000086447469en-010201.pdf" target="_blank" rel="noopener">assets.danfoss.com/documents/latest/516919/AI000086447469en-010201.pdf</a>): ' +
+            '+1.6 bar pump pressure, tolerance ±6%, size range 0.40–2.00 gph, kg/h nominal values',
+          's.buderus':
+            'Buderus, Inbetriebnahme- und Wartungsanweisung Blaubrenner Logatop BE-A, edition 10/2001, Table 5, page 12 ' +
+            '(<a href="https://buderus-de-de.boschhc-documents.com/download/pdf/file/63014340.pdf" target="_blank" rel="noopener">buderus-de-de.boschhc-documents.com/download/pdf/file/63014340.pdf</a>): ' +
+            'nozzle fitting and oil pressure ranges',
+          's.weishaupt':
+            'Weishaupt service: pump pressure at least 9 bar (information from Weishaupt service, document or link not specified)',
+          's.tetec':
+            'tetec thermo-technik, “Tabelle der Düsenleistung für Fluidics Ölbrennerdüsen” (FIDTab, 2008, ' +
+            '<a href="https://www.bosy-online.de/Veritherm/FIDTab_d.pdf" target="_blank" rel="noopener">bosy-online.de/Veritherm/FIDTab_d.pdf</a>): ' +
+            'density and viscosity by temperature, viscosity influence, net calorific value, nominal sizes, pressure range',
+          'g10.p':
+            'The results are guide values. The characteristics of different manufacturers deviate from one another by a few percent. The data ' +
+            'sheet of the nozzle used and measurements on the plant remain decisive.',
+
+          'disc.warn': 'Warning:',
+          'disc.text': 'All information is provided without guarantee.',
+          'foot.license': 'MIT License',
+          'foot.summary': 'License text',
+          'foot.claude': 'This page was created with Claude Code.',
+
+          // ---- strings created by this script ----
+          'opt.noPre': ' (no preheating)',
+          'opt.pre': ' (with preheating)',
+          'pre.off': 'Off: no preheating (20 °C)',
+          'pre.on60': 'On: with preheating (60 °C)',
+          'pre.onT': 'On: oil temperature {T} °C',
+          'oil.info': 'Density {rho} kg/l · Viscosity {nu} mm²/s',
+          'le.on': 'On: Danfoss LE nozzle (pump pressure +1.6 bar, tolerance ±6%)',
+          'le.off': 'Off: no LE nozzle / LE valve external (tolerance ±4%)',
+
+          'err.press': 'Please enter a pump pressure greater than 0 bar.',
+          'err.le': 'With an LE nozzle the pump pressure must be greater than {dp} bar.',
+          'err.power': 'Please enter a power greater than 0 kW.',
+          'err.range': 'The result is outside the displayable range.',
+
+          'st.size': 'Nominal size',
+          'st.pressure': 'Pump pressure',
+          'st.power': 'Heat input',
+          'st.tol': 'Tolerance {a} – {b} kW',
+
+          actual: 'Target power {P} kW. The selected nozzle {size} gph delivers {pow} kW at {p} bar ({d}).',
+          'near.kindLE': 'LE standard size',
+          'near.kindStd': 'standard size',
+          'near.noSmaller': 'No smaller {kind} available (smallest: {v} gph). ',
+          'near.noLarger': 'No larger {kind} available (largest: {v} gph). ',
+          'near.note': '✓ = selected size (smallest deviation from {P} kW). The calculation would require {raw} gph, which is not available.',
+          'near.flagLow': ' (below 9 bar)',
+          'near.flagHigh': ' (above 26 bar)',
+
+          'w.weish': 'According to Weishaupt service: pump pressure at least 9 bar.',
+          'w.buderus': 'Note the minimum oil pressure for Buderus BE/BE-A (see table at the end of the page).',
+          'w.range': 'Pump pressure {p} bar is outside the usual range (6–26 bar).',
+          'w.leopen': 'The LE valve in the nozzle opens at an oil pressure of 5 ±1 bar; below that the nozzle does not work.',
+          'w.dev': 'The selected standard size deviates by {d}{u} from the target power; no suitable available size exists.',
+          'w.etaInvalid': 'Please enter valid efficiencies greater than 0.',
+          'w.etaOrder': 'Note: The efficiency with condensing is lower than without.',
+          'w.etaHigh': 'Note: An efficiency above 106% exceeds the theoretical value (H_s/H_i ≈ 1.06).',
+          flip: 'Pressure changed: the determined nozzle stays fixed and the power follows the pressure. For a new nominal size select “Nominal size” above.',
+          leAdjust: 'Nominal size changed from {a} to {b} gph: this size does not exist as a Danfoss LE nozzle.',
+
+          'val.note':
+            'Compared with the tetec values shown, this page lies between {a} and {b} (between −2.3% and +0.9% over all 5,145 table values). ' +
+            'Compared with the kg/h nominal values from Danfoss it lies between {c} and {d}. ' +
+            'The kg/h values of Danfoss are separate nominal steps according to EN 293 and not a fixed conversion of the gph value, which is why ' +
+            'the deviation is larger there. The kg/h marking on the nozzle is decisive. ' +
+            'The nozzle tolerance is ±4% (with LE nozzle ±6%).',
+
+          'step.p.dec': 'Decrease oil pressure by {v} bar',
+          'step.p.inc': 'Increase oil pressure by {v} bar',
+          'step.w.dec': 'Decrease power by {v} kW',
+          'step.w.inc': 'Increase power by {v} kW'
+        }
+      };
+
+      const LOCALES = { de: 'de-DE', en: 'en-US' };
+      let lang = 'de';
+
+      // Look up a translation (falls back to German) and replace {placeholders}
+      const t = (key, vars) => {
+        let s = STR[lang][key];
+        if (s === undefined) s = STR.de[key];
+        if (s === undefined) return key;
+        return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s;
+      };
+
+      // Capture the German static texts from the HTML (single source of truth for German)
+      const captureGerman = () => {
+        document.querySelectorAll('[data-i18n]').forEach(e => { STR.de[e.dataset.i18n] = e.innerHTML; });
+        document.querySelectorAll('[data-i18n-aria]').forEach(e => { STR.de[e.dataset.i18nAria] = e.getAttribute('aria-label'); });
+        STR.de.title = document.title;
+      };
+
+      // Write the texts of the current language into the static elements
+      const applyStatic = () => {
+        document.querySelectorAll('[data-i18n]').forEach(e => { e.innerHTML = t(e.dataset.i18n); });
+        document.querySelectorAll('[data-i18n-aria]').forEach(e => { e.setAttribute('aria-label', t(e.dataset.i18nAria)); });
+        document.title = t('title');
+        document.documentElement.lang = lang;
+      };
+
+
+      /* ==========================================================================
+       * 3. DOM access and state
+       * ========================================================================== */
+
+      const $ = id => document.getElementById(id);
+      const el = { size: $('size'), pressure: $('pressure'), power: $('power') };
+
+      // Which value is calculated: 'size' | 'pressure' | 'power'
+      let target = 'power';
+
+      // Target power in the "solve for nominal size" mode
+      // (the power field shows the power of the selected nozzle there)
+      let targetPower = NaN;
+
+      // Notice shown below the inputs: null or { key, a, b }
+      // (pressure change switched the mode, or the nominal size was adjusted for an LE nozzle)
+      let flipNotice = null;
+
+
+      /* ==========================================================================
+       * 4. Helpers: input, output, oil and nozzle factors
+       * ========================================================================== */
+
+      // Input: decimal comma or point. "1.125,7" (thousands point) is recognised,
+      // anything else invalid gives NaN.
+      const parse = s => {
+        s = String(s).trim();
+        if (/^\d{1,3}(\.\d{3})+,\d+$/.test(s)) s = s.replace(/\./g, '');
+        if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(s)) return NaN;
+        return parseFloat(s.replace(',', '.'));
+      };
+
+      // Output in the current language, without thousands separator so that displayed values can be parsed again
+      const fmt = (v, d) => v.toLocaleString(LOCALES[lang], {
+        minimumFractionDigits: d,
+        maximumFractionDigits: d,
+        useGrouping: false
+      });
+
+      const okNum = v => Number.isFinite(v) && v > 0;
+
+      // Percentage deviation with sign, e.g. "−2,3 %" / "−2.3%"
+      const pct = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v), 1) + t('pctu');
+
+      // Density and viscosity factors per oil temperature;
+      // k = power in kW per gph at 7 bar nozzle pressure
+      const factors = T => {
+        const [rho, nu] = OIL[T];
+        const fRho = Math.sqrt(RHO_REF * rho);
+        const fNu = 1 + VISC_C * (nu - NU_REF);
+        return { rho, nu, fRho, fNu, k: GAL * fRho * fNu * HU };
+      };
+
+
+      /* ==========================================================================
+       * 5. Lists and tables (rebuilt whenever the language changes)
+       * ========================================================================== */
+
+      const tempLabel = T =>
+        `${T} °C` + (T === 20 ? t('opt.noPre') : T === 60 ? t('opt.pre') : '');
+
+      // Drop-down with the available sizes (depends on the nozzle type).
+      // The previous selection is kept, otherwise the nearest size is used.
+      const buildSizes = keep => {
+        const list = sizeList($('le').checked);
+        $('sizeSel').innerHTML = list
+          .map(s => `<option value="${s}">${fmt(s, 2)} gph</option>`)
+          .join('');
+        $('sizeSel').value = String(nearest(list, keep));
+      };
+
+      // Mass flow in kg/h for nominal size G (gph), nozzle pressure pd (bar), oil density rho (kg/l), viscosity nu
+      const kgModel = (G, pd, rho, nu) =>
+        G * GAL * Math.sqrt(RHO_REF * rho) * (1 + VISC_C * (nu - NU_REF)) * Math.sqrt(pd / P0);
+
+      const dev = (x, ref) => pct((x / ref - 1) * 100);
+
+      // [nominal size, pump pressure bar, temperature °C, power kW according to the tetec table]
+      const TETEC = [
+        [1.00, 7, 20, 39.2], [1.00, 10, 20, 46.9], [1.00, 12, 20, 51.3],
+        [1.00, 7, 60, 35.7], [1.00, 10, 60, 42.7], [1.00, 12, 60, 46.7],
+        [2.00, 10, 20, 93.7], [2.00, 10, 60, 85.3]
+      ];
+
+      // [nominal size, mass flow kg/h according to the Danfoss LE data sheet]
+      // ("Specified capacity" at 10 bar, 3.4 mm²/s, 840 kg/m³)
+      const DANFOSS = [
+        [0.40, 1.46], [0.45, 1.66], [0.50, 1.87], [0.55, 2.11], [0.60, 2.37], [0.65, 2.67],
+        [0.75, 2.94], [0.85, 3.31], [1.00, 3.72], [1.10, 4.24], [1.20, 4.45], [1.25, 4.71],
+        [1.35, 5.17], [1.50, 5.84], [1.65, 6.08], [1.75, 6.55], [2.00, 7.42]
+      ];
+
+      // Deviation (in %) of this page from the last value of every list row
+      const devs = (list, f) => list.map(r => (f(r) / r[r.length - 1] - 1) * 100);
+
+      const renderTemps = () => {
+        const cur = $('temp').value || '20';
+        $('temp').innerHTML = Object.keys(OIL)
+          .map(T => `<option value="${T}">${tempLabel(+T)}</option>`)
+          .join('');
+        $('temp').value = cur;
+      };
+
+      const renderOilTable = () => {
+        $('oilTable').innerHTML = Object.keys(OIL).map(T => {
+          const f = factors(+T);
+          return `<tr><td>${tempLabel(+T)}</td><td>${fmt(f.rho, 2)}</td><td>${fmt(f.nu, 2)}</td>` +
+                 `<td>${fmt(f.fRho, 3)}</td><td>${fmt(f.fNu, 3)}</td></tr>`;
+        }).join('');
+      };
+
+      // Comparison with the tetec table and the Danfoss data sheet (same formulas as calc)
+      const renderComparison = () => {
+        $('valTetec').innerHTML = TETEC.map(([G, p, T, ref]) => {
+          const w = kgModel(G, p, OIL[T][0], OIL[T][1]) * HU;
+          return `<tr><td>${fmt(G, 2)} gph</td><td>${p} bar</td><td>${T} °C</td>` +
+                 `<td>${fmt(w, 1)} kW</td><td>${fmt(ref, 1)} kW</td><td>${dev(w, ref)}</td></tr>`;
+        }).join('');
+
+        const dT = devs(TETEC, ([G, p, T]) => kgModel(G, p, OIL[T][0], OIL[T][1]) * HU);
+        const dD = devs(DANFOSS, ([G]) => kgModel(G, 10, 0.84, NU_REF));
+
+        $('valDanfoss').innerHTML = DANFOSS.map(([G, ref], i) =>
+          `<tr><td>${fmt(G, 2)} gph</td><td>${fmt(kgModel(G, 10, 0.84, NU_REF), 2)} kg/h</td>` +
+          `<td>${fmt(ref, 2)} kg/h</td><td>${pct(dD[i])}</td></tr>`
+        ).join('');
+
+        $('valNote').textContent = t('val.note', {
+          a: pct(Math.min(...dT)), b: pct(Math.max(...dT)),
+          c: pct(Math.min(...dD)), d: pct(Math.max(...dD))
+        });
+      };
+
+      const renderBuderus = () => {
+        $('budTable').innerHTML = BUDERUS.map(([type, maker, gph, angle, factory, pMin, pMax]) =>
+          `<tr><td>${type}</td>` +
+          `<td>${maker} ${fmt(gph, 2)} gph ${angle}${factory ? ' ' + t('bud.factory') : ''}</td>` +
+          `<td>${fmt(pMin, 1)}–${fmt(pMax, 1)} bar</td></tr>`
+        ).join('');
+      };
+
+      // Text and accessible label of the plus/minus buttons
+      const renderStepLabels = () => {
+        document.querySelectorAll('.steps button').forEach(b => {
+          const d = parseFloat(b.dataset.d);
+          const isPressure = b.dataset.t === 'pressure';
+          const v = fmt(Math.abs(d), 1);
+          b.textContent = (d < 0 ? '− ' : '+ ') + v + (isPressure ? '' : ' kW');
+          b.setAttribute('aria-label', t((isPressure ? 'step.p.' : 'step.w.') + (d < 0 ? 'dec' : 'inc'), { v }));
+        });
+      };
+
+      const renderLists = () => {
+        renderTemps();
+        buildSizes(parseFloat($('sizeSel').value) || 0.5);
+        renderOilTable();
+        renderComparison();
+        renderBuderus();
+        renderStepLabels();
+      };
+
+
+      /* ==========================================================================
+       * 6. Calculation and display
+       * ========================================================================== */
+
+      function calc() {
+
+        // --- Oil, LE valve, tolerance ---------------------------------------------
+        const T = +$('temp').value;
+        const le = $('le').checked;
+        const f = factors(T);
+        const dp = le ? DP_LE : 0;
+        const tol = le ? TOL.le : TOL.plain;
+
+        $('preInfo').textContent =
+          T === 20 ? t('pre.off') :
+          T === 60 ? t('pre.on60') :
+                     t('pre.onT', { T });
+        $('preheat').checked = T !== 20;
+        $('oilInfo').textContent = t('oil.info', { rho: fmt(f.rho, 2), nu: fmt(f.nu, 2) });
+        $('leInfo').textContent = t(le ? 'le.on' : 'le.off');
+
+        // --- Read inputs ----------------------------------------------------------
+        // G: nominal size (only when given), p: pump pressure, P: power (or target power)
+        const G = target === 'size' ? NaN : parseFloat($('sizeSel').value);
+        const p = parse(el.pressure.value);
+        const P = target === 'size' ? targetPower : parse(el.power.value);
+
+        const out = target;                               // field that is calculated
+        const dec = { size: 2, pressure: 1, power: 1 }[out];
+
+        const clear = () => {
+          ['rKg', 'rL', 'rPd', 'rTol', 'rBand', 'rBoiler', 'rBoilerCond']
+            .forEach(i => $(i).textContent = '–');
+          $('nearCard').hidden = true;
+          $('near').innerHTML = '';
+          $('nearNote').textContent = '';
+        };
+        const fail = text => {
+          el[out].value = '';
+          $('actualRow').hidden = true;
+          $('actualRow').textContent = '';
+          clear();
+          $('sticky').classList.remove('on');
+          ['stLbl', 'stVal', 'stUnit', 'stBand'].forEach(i => $(i).textContent = '');
+          $('msg').textContent = text;
+        };
+
+        // --- Validate inputs ------------------------------------------------------
+        let err = '';
+        if (target !== 'pressure' && !okNum(p)) err = t('err.press');
+        else if (target !== 'pressure' && p <= dp) err = t('err.le', { dp: fmt(dp, 1) });
+        else if (target !== 'power' && !okNum(P)) err = t('err.power');
+        if (err) return fail(err);
+
+        // --- Calculate ------------------------------------------------------------
+        let size = G;
+        let press = p;
+        let pow = P;
+        let rawSize = NaN;                                // calculated (continuous) nominal size
+        const sizes = sizeList(le);
+
+        if (target === 'power') {
+          pow = f.k * G * Math.sqrt((p - dp) / P0);
+        }
+        else if (target === 'size') {
+          // calculated size first, then pick the available standard size with the smallest power deviation
+          const root = Math.sqrt((p - dp) / P0);
+          rawSize = P / (f.k * root);
+          size = sizes.reduce((a, b) => Math.abs(f.k * b * root - P) < Math.abs(f.k * a * root - P) ? b : a);
+          pow = f.k * size * root;
+        }
+        else {
+          press = P0 * Math.pow(P / (f.k * G), 2) + dp;
+        }
+
+        const val = { size, pressure: press, power: pow }[target];
+        if (!Number.isFinite(val) || val > 1e6 || (target === 'size' && !Number.isFinite(rawSize))) {
+          return fail(t('err.range'));
+        }
+
+        // --- Result field and sticky result bar -----------------------------------
+        el[out].value = fmt(val, dec);
+        $('stLbl').textContent = t({ size: 'st.size', pressure: 'st.pressure', power: 'st.power' }[out]);
+        $('stVal').textContent = fmt(val, dec);
+        $('stUnit').textContent = { size: 'gph', pressure: 'bar', power: 'kW' }[out];
+        $('stBand').textContent = '';
+        $('sticky').classList.add('on');
+
+        // --- Size mode: the power field shows the power of the selected nozzle ----
+        if (target === 'size') {
+          // do not overwrite while the user is typing
+          if (document.activeElement !== el.power) el.power.value = fmt(pow, 1);
+          $('actualRow').textContent = t('actual', {
+            P: fmt(P, 1), size: fmt(size, 2), p: fmt(press, 1), pow: fmt(pow, 1), d: pct((pow / P - 1) * 100)
+          });
+          $('actualRow').hidden = false;
+        } else {
+          $('actualRow').hidden = true;
+          $('actualRow').textContent = '';     // do not keep text of the previous language
+        }
+
+        // --- Warnings -------------------------------------------------------------
+        const msg = [];
+        if (press < 9) msg.push(t('w.weish'));
+        if (press < 11.5) msg.push(t('w.buderus'));
+        if (press < 6 || press > 26) msg.push(t('w.range', { p: fmt(press, 1) }));
+        if (le && press < 6) msg.push(t('w.leopen'));
+        if (target === 'size' && Math.abs(pow / P - 1) > 0.1) {
+          msg.push(t('w.dev', { d: fmt(Math.abs(pow / P - 1) * 100, 0), u: t('pctu') }));
+        }
+
+        // --- Details --------------------------------------------------------------
+        const pd = press - dp;                            // pressure at the nozzle
+        const kg = f.k / HU * size * Math.sqrt(pd / P0);  // mass flow
+        $('rKg').textContent = fmt(kg, 2);
+        $('rL').textContent = fmt(kg / f.rho, 2);
+        $('rPd').textContent = fmt(pd, 1);
+        $('rTol').textContent = `±${fmt(tol * 100, 0)}${t('pctu')}`;
+        $('rBand').textContent = `${fmt(pow * (1 - tol), 1)} – ${fmt(pow * (1 + tol), 1)}`;
+
+        // --- Boiler output (heat input · efficiency) ------------------------------
+        const etaNo = parse($('etaNo').value);
+        const etaCond = parse($('etaCond').value);
+        const boiler = (eta, out) => {
+          $(out).textContent = okNum(eta) ? fmt(pow * eta / 100, 1) : '–';
+        };
+        $('stBand').textContent = t('st.tol', { a: fmt(pow * (1 - tol), 1), b: fmt(pow * (1 + tol), 1) });
+        boiler(etaNo, 'rBoiler');
+        boiler(etaCond, 'rBoilerCond');
+
+        if (!okNum(etaNo) || !okNum(etaCond)) {
+          msg.push(t('w.etaInvalid'));
+        }
+        else {
+          if (etaNo > etaCond) msg.push(t('w.etaOrder'));
+          if (Math.max(etaNo, etaCond) > 106) msg.push(t('w.etaHigh'));
+        }
+
+        if (flipNotice) {
+          msg.unshift(t(flipNotice.key, { a: fmt(flipNotice.a || 0, 2), b: fmt(flipNotice.b || 0, 2) }));
+        }
+        $('msg').textContent = msg.join(' ');
+
+        // --- "Available standard sizes" table (size mode only) --------------------
+        const card = $('nearCard');
+        if (target === 'size') {
+          const eps = 0.005;
+          const root = Math.sqrt(pd / P0);
+          const lo = [...sizes].reverse().find(x => x <= rawSize + eps);   // next smaller size
+          const hi = sizes.find(x => x >= rawSize - eps);                  // next larger size
+          const rows = [...new Set([lo, hi].filter(x => x !== undefined))];
+
+          $('near').innerHTML = rows.map(x => {
+            const w = f.k * x * root;
+            const pReq = P0 * Math.pow(P / (f.k * x), 2) + dp;             // pump pressure for the target power
+            const flag = pReq < 9 ? t('near.flagLow') : pReq > 26 ? t('near.flagHigh') : '';
+            return `<tr${x === size ? ' class="cur"' : ''}>` +
+                   `<td>${fmt(x, 2)} gph${x === size ? ' ✓' : ''}</td>` +
+                   `<td>${fmt(w, 1)} kW</td>` +
+                   `<td>${pct((w / P - 1) * 100)}</td>` +
+                   `<td>${fmt(pReq, 1)} bar${flag}</td></tr>`;
+          }).join('');
+
+          const kind = t(le ? 'near.kindLE' : 'near.kindStd');
+          $('nearNote').textContent =
+            (lo === undefined ? t('near.noSmaller', { kind, v: fmt(sizes[0], 2) })
+             : hi === undefined ? t('near.noLarger', { kind, v: fmt(sizes[sizes.length - 1], 2) })
+             : '') +
+            t('near.note', { P: fmt(P, 1), raw: fmt(rawSize, 2) });
+          card.hidden = false;
+        }
+        else {
+          card.hidden = true;
+          $('near').innerHTML = '';
+          $('nearNote').textContent = '';
+        }
+      }
+
+
+      /* ==========================================================================
+       * 7. Switch the mode ("Solve for")
+       * ========================================================================== */
+
+      function setTarget(t) {
+
+        // Leaving size mode: take over the calculated size as selection (nearest available size)
+        if (target === 'size' && t !== 'size') {
+          const v = parse(el.size.value);
+          if (Number.isFinite(v)) $('sizeSel').value = String(nearest(sizeList($('le').checked), v));
+        }
+
+        // Entering size mode: the displayed power becomes the target power
+        if (t === 'size' && target !== 'size') {
+          const v = parse(el.power.value);
+          if (Number.isFinite(v) && v > 0) targetPower = v;
+        }
+
+        target = t;
+        document.body.classList.remove('typing');
+        $('sizeLbl').htmlFor = t === 'size' ? 'size' : 'sizeSel';
+        document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t));
+
+        // Nominal size: drop-down (input) or text field (result)
+        $('sizeSel').hidden = t === 'size';
+        $('sizeInp').hidden = t !== 'size';
+
+        // calculated field is read-only and highlighted
+        for (const k in el) {
+          if (k !== 'size') el[k].readOnly = k === t;
+          el[k].closest('.field').classList.toggle('result', k === t);
+        }
+        calc();
+      }
+
+
+      /* ==========================================================================
+       * 8. Language switch
+       * ========================================================================== */
+
+      // Re-format typed numbers (e.g. "10,5" -> "10.5") when the language changes
+      const reformatInputs = () => {
+        [el.size, el.pressure, el.power, $('etaNo'), $('etaCond')].forEach(input => {
+          if (document.activeElement === input) return;
+          const v = parse(input.value);
+          if (!Number.isFinite(v)) return;
+          const m = /[.,](\d+)\s*$/.exec(input.value);
+          input.value = fmt(v, m ? m[1].length : 0);
+        });
+      };
+
+      const setLang = l => {
+        lang = l;
+        try { localStorage.setItem('lang', l); } catch (e) { /* storage may be unavailable */ }
+        document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === l));
+        reformatInputs();
+        applyStatic();
+        renderLists();
+        calc();
+      };
+
+
+      /* ==========================================================================
+       * 9. Events
+       * ========================================================================== */
+
+      // Language buttons
+      document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
+
+      // Mode buttons
+      document.querySelectorAll('#seg button').forEach(b => b.addEventListener('click', () => {
+        flipNotice = null;
+        setTarget(b.dataset.t);
+      }));
+
+      // Input fields (nominal size, pressure, power)
+      for (const k in el) el[k].addEventListener('input', () => {
+        if (k === 'power' && target === 'size') targetPower = parse(el.power.value);
+
+        // Size mode and pressure changed: the determined nozzle stays fixed, the power follows the pressure
+        if (k === 'pressure' && target === 'size') {
+          setTarget('power');
+          flipNotice = { key: 'flip' };
+          calc();
+        }
+        else {
+          if (k !== 'pressure') flipNotice = null;
+          calc();
+        }
+      });
+
+      // Drop-downs and switches
+      $('sizeSel').addEventListener('change', () => { flipNotice = null; calc(); });
+      $('temp').addEventListener('change', () => { flipNotice = null; calc(); });
+      $('preheat').addEventListener('change', () => {
+        $('temp').value = $('preheat').checked ? '60' : '20';
+        flipNotice = null;
+        calc();
+      });
+      $('le').addEventListener('change', () => {
+        const before = parseFloat($('sizeSel').value);
+        buildSizes(before);
+        const after = parseFloat($('sizeSel').value);
+        flipNotice = (target !== 'size' && after !== before)
+          ? { key: 'leAdjust', a: before, b: after }
+          : null;
+        calc();
+      });
+
+      // Efficiencies
+      $('etaNo').addEventListener('input', calc);
+      $('etaCond').addEventListener('input', calc);
+
+
+      /* ==========================================================================
+       * 10. Touch helpers
+       *     Plus/minus buttons, whole input box tappable, select content on tap,
+       *     hide the result bar while the on-screen keyboard is open
+       * ========================================================================== */
+
+      document.querySelectorAll('.steps button').forEach(b => b.addEventListener('click', () => {
+        const input = el[b.dataset.t];
+
+        // If the field is currently the result, "Solve for" switches: power -> pressure, pressure -> power.
+        // The displayed value becomes the input value.
+        if (target === b.dataset.t) setTarget(b.dataset.t === 'power' ? 'pressure' : 'power');
+
+        const v = (target === 'size' && b.dataset.t === 'power') ? targetPower : parse(input.value);
+        const start = Number.isFinite(v) ? v : (b.dataset.t === 'pressure' ? 10 : 0);
+        const n = Math.max(0.1, Math.round((start + parseFloat(b.dataset.d)) * 10) / 10);
+        input.value = fmt(n, Number.isInteger(n) ? 0 : 1);
+        input.dispatchEvent(new Event('input'));
+      }));
+
+      // Tapping anywhere in the input box (also on the unit) focuses the field
+      document.querySelectorAll('.inp').forEach(box => box.addEventListener('click', e => {
+        const i = box.querySelector('input');
+        if (i && !i.readOnly && e.target !== i) i.focus();
+      }));
+
+      const typingEl = t => t.matches && t.matches('.inp input:not([readonly]), .eta input');
+
+      document.addEventListener('focusin', e => {
+        if (typingEl(e.target)) {
+          document.body.classList.add('typing');
+          setTimeout(() => e.target.select && e.target.select(), 0);
+        }
+      });
+
+      // Always remove the class (also if the field became read-only meanwhile);
+      // focusin sets it again when needed
+      document.addEventListener('focusout', () => {
+        document.body.classList.remove('typing');
+        if (target === 'size') calc();
+      });
+
+
+      /* ==========================================================================
+       * 11. Start
+       * ========================================================================== */
+
+      captureGerman();
+      renderLists();
+      setTarget('power');
+
+      // restore the language chosen last time (German is the default)
+      let startLang = 'de';
+      try {
+        const saved = localStorage.getItem('lang');
+        if (saved === 'en' || saved === 'de') startLang = saved;
+      } catch (e) { /* storage may be unavailable */ }
+      if (startLang !== 'de') setLang(startLang);
+    })();
+  </script>
+</body>
+</html>
