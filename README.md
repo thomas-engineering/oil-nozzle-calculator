@@ -25,6 +25,16 @@ python3 -m http.server 8000
 
 and open `http://localhost:8000/index.html`.
 
+## Claude artifact
+
+`tools/make_artifact.py` prepares the page for publishing as a Claude artifact (host-supplied document skeleton, theme tokens for the viewer's light/dark choice):
+
+```sh
+python3 tools/make_artifact.py   # writes dist/oelduesen-rechner.html
+```
+
+Edit `index.html` and regenerate; do not edit the generated file.
+
 ## Notes
 
 - All values are guide values, see the disclaimer on the page. The nozzle manufacturer's data sheet and measurements on the plant remain decisive.
