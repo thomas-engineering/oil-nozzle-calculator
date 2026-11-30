@@ -1,5 +1,7 @@
 # Oil Burner Nozzle Calculator
 
+[Webpage https://thomas-engineering.github.io/oil-nozzle-calculator/](https://thomas-engineering.github.io/oil-nozzle-calculator/)
+
 A single-file web page (HTML, CSS and JavaScript, no dependencies) for light heating oil (Heizöl EL) nozzles.
 Enter two of the three values nominal size (gph), oil pressure (bar) and power (kW); the third is calculated.
 
